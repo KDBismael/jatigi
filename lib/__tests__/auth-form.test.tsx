@@ -74,7 +74,7 @@ it('ne montre pas de commentaire de maquette dans le formulaire',()=>{render(<Au
 
 it('récapitule le prix annuel et conserve le choix dans la connexion',()=>{
  render(<AuthForm initialMode="signup" selectedPlan="pro" selectedCycle="yearly" />)
- expect(screen.getByTestId('signup-selected-plan').textContent?.replace(/\s/g,' ')).toContain('48 000 FCFA / an')
+ expect(screen.getByTestId('signup-selected-plan').textContent?.replace(/\s/g,' ')).toContain('19 200 FCFA / an')
  fireEvent.click(screen.getByTestId('auth-tab-login'))
  expect(mocks.replace).toHaveBeenCalledWith('/auth/login?plan=pro&cycle=yearly')
  for(const [name,href] of [['Conditions','/conditions'],['Confidentialité','/confidentialite'],['Contact','/contact']]) expect(screen.getByRole('link',{name}).getAttribute('href')).toBe(href)

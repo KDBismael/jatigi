@@ -92,7 +92,7 @@ it('présente le choix annuel du nouveau propriétaire sans lancer de paiement',
  const checkout=vi.fn()
  render(<SubscriptionView summary={{...base,plan:'discovery',status:'free',cycle:null}} {...props} onCheckout={checkout} selectedIntent={{plan:'pro',cycle:'yearly',userId:'owner'}} />)
  expect(screen.getByTestId('subscription-cycle-yearly').getAttribute('aria-pressed')).toBe('true')
- expect(screen.getByTestId('subscription-selected-intent').textContent?.replace(/\s/g,' ')).toContain('48 000 FCFA / an')
+ expect(screen.getByTestId('subscription-selected-intent').textContent?.replace(/\s/g,' ')).toContain('19 200 FCFA / an')
  expect(checkout).not.toHaveBeenCalled()
  fireEvent.click(screen.getByTestId('subscription-choose-pro'))
  expect(checkout).toHaveBeenCalledWith('pro','yearly')

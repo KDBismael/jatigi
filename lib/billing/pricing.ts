@@ -6,8 +6,8 @@ function price(value:string|undefined,fallback:number):number {
 }
 // Explicit references are compiled identically into the browser and server bundles.
 export const CONFIGURED_BILLING_PRICES={
- pro:{monthly:price(process.env.NEXT_PUBLIC_PRO_MONTHLY_PRICE,5000),yearly:price(process.env.NEXT_PUBLIC_PRO_YEARLY_PRICE,48000)},
- business:{monthly:price(process.env.NEXT_PUBLIC_BUSINESS_MONTHLY_PRICE,10000),yearly:price(process.env.NEXT_PUBLIC_BUSINESS_YEARLY_PRICE,96000)},
+ pro:{monthly:price(process.env.NEXT_PUBLIC_PRO_MONTHLY_PRICE,2000),yearly:price(process.env.NEXT_PUBLIC_PRO_YEARLY_PRICE,19200)},
+ business:{monthly:price(process.env.NEXT_PUBLIC_BUSINESS_MONTHLY_PRICE,5000),yearly:price(process.env.NEXT_PUBLIC_BUSINESS_YEARLY_PRICE,48000)},
 }
 export const HAS_CUSTOM_BILLING_PRICES=!!(
  process.env.NEXT_PUBLIC_PRO_MONTHLY_PRICE?.trim()||process.env.NEXT_PUBLIC_PRO_YEARLY_PRICE?.trim()||

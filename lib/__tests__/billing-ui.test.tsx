@@ -30,7 +30,7 @@ it('shows honest COD positioning and signup pricing without fabricated testimoni
       .getAttribute('href'),
   ).toBe('/auth/signup')
   fireEvent.click(screen.getByTestId('pricing-toggle-annual'))
-  expect(screen.getByTestId('pricing-price-pro').textContent?.replace(/\s/g, " ")).toBe('48 000')
+  expect(screen.getByTestId('pricing-price-pro').textContent?.replace(/\s/g, " ")).toBe('19 200')
   expect(screen.queryByText('5K+')).toBeNull()
 })
 it('warns at 95 orders and explains preserved existing orders at cap', () => {
@@ -66,7 +66,7 @@ it('selects annual cycle with exact price and savings then requests only the sel
     />,
   )
   fireEvent.click(screen.getByTestId('subscription-cycle-yearly'))
-  expect(screen.getByText(/Économisez 12 000/)).toBeTruthy()
+  expect(screen.getByText(/Économisez 4 800/)).toBeTruthy()
   fireEvent.click(screen.getByTestId('subscription-choose-pro'))
   expect(checkout).toHaveBeenCalledWith('pro', 'yearly')
 })

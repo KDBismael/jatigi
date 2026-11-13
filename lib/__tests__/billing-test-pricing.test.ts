@@ -10,5 +10,5 @@ it('applies overrides to both monthly and annual display prices, then restores d
  expect([test.pro.monthly,test.pro.yearly,test.business.monthly,test.business.yearly]).toEqual([100,100,150,150]);expect(test.pro.launchCompareAt.monthly).toBeNull()
  vi.stubEnv('NEXT_PUBLIC_TEST_PRO_PRICE','');vi.stubEnv('NEXT_PUBLIC_TEST_BUSINESS_PRICE','');vi.resetModules()
  const normal=(await import('@/lib/billing/plans')).PLANS
- expect([normal.pro.monthly,normal.pro.yearly,normal.business.monthly,normal.business.yearly]).toEqual([5000,48000,10000,96000])
+ expect([normal.pro.monthly,normal.pro.yearly,normal.business.monthly,normal.business.yearly]).toEqual([2000,19200,5000,48000])
 })

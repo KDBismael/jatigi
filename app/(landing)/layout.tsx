@@ -14,7 +14,7 @@ const body = localFont({
   variable: "--font-landing-inter",
 });
 export const metadata: Metadata = {
-  title: "Warko · Sachez ce que vos livreurs vous doivent",
+  title: "Warko · Gérez votre business en ligne sans cahier ni stress",
   description: `Vos commandes, votre stock et les reversements de vos livreurs au même endroit. Commencez gratuitement avec ${PLANS.discovery.ordersPerMonth} commandes par mois.`,
 };
 export default function LandingLayout({
