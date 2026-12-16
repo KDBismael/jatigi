@@ -9,18 +9,29 @@ type LineCosts = { line_total?: number; total_cost?: number; unit_price?: number
 const lineRevenue = (line: LineCosts) => line.line_total == null ? Number(line.unit_price ?? 0) * line.quantity : Number(line.line_total)
 const lineCost = (line: LineCosts) => line.total_cost == null ? resolveUnitCost(line.unit_cost, line.product) * line.quantity : Number(line.total_cost)
 
-export async function getDashboardStats(range: DateRange, organizationId: string): Promise<DashboardStats> {
-  const supabase = await createAdminClient()
+async function readPages<T>(query: (from: number, to: number) => PromiseLike<{
+  data: T[] | null; error: { message: string } | null
+}>) {
+  const rows: T[] = []
+  for (let start = 0; ; start += 500) {
+    const { data, error } = await query(start, start + 499)
+    if (error) throw new Error(error.message)
+    rows.push(...(data ?? []))
+    if (!data || data.length < 500) return rows
+  }
+}
 
-  const { data: orders } = await supabase
+export async function getDashboardSeries(range: DateRange, organizationId: string): Promise<{ stats: DashboardStats; revenue: RevenueByPeriod[] }> {
+  const supabase = await createAdminClient()
+  const orders = await readPages((from, to) => supabase
     .from('orders')
-    .select('status, order_lines(line_total, total_cost, unit_price, unit_cost, quantity, product:products(purchase_cost, import_cost, packaging_cost))')
+    .select('order_date, status, order_lines(line_total, total_cost, unit_price, unit_cost, quantity, product:products(purchase_cost, import_cost, packaging_cost))')
     .eq('organization_id', organizationId)
     .gte('order_date', range.dateFrom)
     .lte('order_date', range.dateTo)
+    .order('order_date').order('id').range(from, to))
 
-  if (!orders) return { total_revenue: 0, net_profit: 0, total_orders: 0, delivered_orders: 0, cancelled_orders: 0, in_progress_orders: 0 }
-
+  const days = new Map<string, RevenueByPeriod>()
   let total_revenue = 0
   let net_profit = 0
   let delivered_orders = 0
@@ -28,11 +39,15 @@ export async function getDashboardStats(range: DateRange, organizationId: string
   let in_progress_orders = 0
 
   for (const order of orders) {
-    const lines = (order.order_lines as unknown as LineCosts[]) ?? []
-    const orderRevenue = lines.reduce((s, l) => s + lineRevenue(l), 0)
-    const orderCost = lines.reduce((s, l) => s + lineCost(l), 0)
-
     if (order.status === 'delivered') {
+      const lines = (order.order_lines as unknown as LineCosts[]) ?? []
+      const orderRevenue = lines.reduce((s, l) => s + lineRevenue(l), 0)
+      const orderCost = lines.reduce((s, l) => s + lineCost(l), 0)
+
+      const day = days.get(order.order_date) ?? { date: order.order_date, revenue: 0, profit: 0 }
+      day.revenue += orderRevenue
+      day.profit += orderRevenue - orderCost
+      days.set(order.order_date, day)
       total_revenue += orderRevenue
       net_profit += orderRevenue - orderCost
       delivered_orders++
@@ -43,7 +58,7 @@ export async function getDashboardStats(range: DateRange, organizationId: string
     }
   }
 
-  return {
+  const stats = {
     total_revenue,
     net_profit,
     total_orders: orders.length,
@@ -51,6 +66,7 @@ export async function getDashboardStats(range: DateRange, organizationId: string
     cancelled_orders,
     in_progress_orders,
   }
+  return { stats, revenue: Array.from(days.values()) }
 }
 
 export async function getProductPerformance(range: DateRange, organizationId: string): Promise<ProductPerformance[]> {
@@ -110,13 +126,12 @@ function summarize(orders: PilotOrder[], expenseTotal: number): CeoMetrics {
 export async function getCeoDashboard(organizationId: string, today: string, monthStart: string, monthEnd: string) {
   const supabase = await createAdminClient()
   const [ordersResult, expenseResult, goalsResult] = await Promise.all([
-    supabase.from('orders').select('id,status,order_date,delivered_at,seller_id,live_session_id,seller:sales_people!orders_seller_id_fkey(full_name),live_session:live_sessions(name,slot,session_date,target_amount),order_lines(line_total,total_cost,unit_price,unit_cost,quantity,product:products(purchase_cost,import_cost,packaging_cost))')
-      .eq('organization_id', organizationId).or(`and(delivered_at.gte.${monthStart}T00:00:00Z,delivered_at.lt.${monthEnd}T00:00:00Z),and(order_date.gte.${monthStart},order_date.lt.${monthEnd})`),
+    readPages((from, to) => supabase.from('orders').select('id,status,order_date,delivered_at,seller_id,live_session_id,seller:sales_people!orders_seller_id_fkey(full_name),live_session:live_sessions(name,slot,session_date,target_amount),order_lines(line_total,total_cost,unit_price,unit_cost,quantity,product:products(purchase_cost,import_cost,packaging_cost))')
+      .eq('organization_id', organizationId).or(`and(delivered_at.gte.${monthStart}T00:00:00Z,delivered_at.lt.${monthEnd}T00:00:00Z),and(order_date.gte.${monthStart},order_date.lt.${monthEnd})`).order('id').range(from, to)),
     supabase.from('expenses').select('amount,expense_date,category').eq('organization_id', organizationId).gte('expense_date', monthStart).lt('expense_date', monthEnd),
     supabase.from('monthly_goals').select('*').eq('organization_id', organizationId).eq('month', monthStart),
   ])
-  if (ordersResult.error) throw new Error(ordersResult.error.message)
-  const orders = (ordersResult.data ?? []) as unknown as PilotOrder[]
+  const orders = ordersResult as unknown as PilotOrder[]
   const expenses = expenseResult.data ?? []
   const monthExpenses = expenses.filter(e => e.category !== 'stock').reduce((s, e) => s + Number(e.amount), 0)
   const todayExpenses = expenses.filter(e => e.expense_date === today && e.category !== 'stock').reduce((s, e) => s + Number(e.amount), 0)
@@ -148,15 +163,13 @@ export async function getCeoDashboard(organizationId: string, today: string, mon
 export async function getChannelStats(range: DateRange, organizationId: string): Promise<ChannelStat[]> {
   const supabase = await createAdminClient()
 
-  const { data } = await supabase
+  const data = await readPages((from, to) => supabase
     .from('orders')
     .select('channel, order_lines(line_total, unit_price, quantity)')
     .eq('organization_id', organizationId)
     .eq('status', 'delivered')
     .gte('order_date', range.dateFrom)
-    .lte('order_date', range.dateTo)
-
-  if (!data) return []
+    .lte('order_date', range.dateTo).order('id').range(from, to))
 
   const map = new Map<string, ChannelStat>()
 
@@ -170,39 +183,6 @@ export async function getChannelStats(range: DateRange, organizationId: string):
       existing.revenue += revenue
     } else {
       map.set(order.channel, { channel: order.channel, order_count: 1, revenue })
-    }
-  }
-
-  return Array.from(map.values())
-}
-
-export async function getRevenueByPeriod(range: DateRange, organizationId: string): Promise<RevenueByPeriod[]> {
-  const supabase = await createAdminClient()
-
-  const { data } = await supabase
-    .from('orders')
-    .select('order_date, status, order_lines(line_total, total_cost, unit_price, unit_cost, quantity, product:products(purchase_cost, import_cost, packaging_cost))')
-    .eq('organization_id', organizationId)
-    .gte('order_date', range.dateFrom)
-    .lte('order_date', range.dateTo)
-    .order('order_date')
-
-  if (!data) return []
-
-  const map = new Map<string, RevenueByPeriod>()
-
-  for (const order of data) {
-    if (order.status !== 'delivered') continue
-    const lines = (order.order_lines as unknown as LineCosts[]) ?? []
-    const revenue = lines.reduce((s, l) => s + lineRevenue(l), 0)
-    const profit = lines.reduce((s, l) => s + lineRevenue(l) - lineCost(l), 0)
-
-    const existing = map.get(order.order_date)
-    if (existing) {
-      existing.revenue += revenue
-      existing.profit += profit
-    } else {
-      map.set(order.order_date, { date: order.order_date, revenue, profit })
     }
   }
 

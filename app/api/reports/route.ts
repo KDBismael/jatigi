@@ -13,7 +13,7 @@ export async function GET(request: NextRequest) {
   if (!parsed.success) return NextResponse.json({ error:'Périodicité invalide' }, { status:400 })
   const db = await createAdminClient()
   if (request.nextUrl.searchParams.get('history') === '1') {
-    const { data, error } = await db.from('periodic_reports').select('*').eq('organization_id',auth.organizationId).eq('period_type',parsed.data).order('period_start',{ascending:false}).limit(100)
+    const { data, error } = await db.from('periodic_reports').select('id,period_start').eq('organization_id',auth.organizationId).eq('period_type',parsed.data).order('period_start',{ascending:false}).limit(100)
     if (error) return NextResponse.json({ error:error.message }, { status:500 })
     return NextResponse.json(data ?? [])
   }

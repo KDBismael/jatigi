@@ -7,14 +7,38 @@ import { orderSchema } from '@/lib/schemas/order.schema'
 import { createOrder, getOrders } from '@/services/order-service'
 import { recordEvent } from '@/services/analytics-events-service'
 
-export async function GET() {
+import { PAGE_SIZE } from '@/lib/table-page'
+import { STATUSES } from '@/lib/constants'
+import { z } from 'zod'
+
+const listQuery = z.object({
+  page: z.coerce.number().int().positive().max(1000000).default(1),
+  dateFrom: z.iso.date().optional(),
+  dateTo: z.iso.date().optional(),
+  status: z.enum(STATUSES).optional(),
+  search: z.string().trim().max(200).optional(),
+  deliverySearch: z.string().trim().max(200).optional(),
+  live: z.uuid().optional(),
+})
+
+export async function GET(request?: Request) {
   const ctx = await getOrderContext()
   if (!ctx) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
+  const parsed = listQuery.safeParse(request ? Object.fromEntries(new URL(request.url).searchParams) : {})
+  if (!parsed.success) return invalidRequest(parsed.error)
+  const manager = ctx.profile.role === 'manager'
+  const { live, page } = parsed.data
   try {
-    const orders = await getOrders(ctx.profile.organization_id)
-
-    return NextResponse.json(orders.filter(order => ctx.profile.role !== 'manager' || isDeliveryOrder(order)).map(order => orderForRole(order, ctx.profile.role)))
+    // Live capture needs the complete session for its running totals.
+    const orders = await getOrders(ctx.profile.organization_id, live
+      ? { live, manager }
+      : { ...parsed.data, page, manager })
+    const visible = manager ? orders.filter(isDeliveryOrder) : orders
+    const rows = live ? visible : visible.slice(0, PAGE_SIZE)
+    return NextResponse.json(rows.map(order => orderForRole(order, ctx.profile.role)), {
+      headers: { 'X-Has-More': String(!live && visible.length > PAGE_SIZE) },
+    })
   } catch (err) {
     return orderErrorResponse(err)
   }

@@ -25,6 +25,7 @@ function serveOrders(failAfterFirstPage = false) {
       const query = {
         select: () => query,
         eq: (_column: string, value: string) => { organization = value; return query },
+        in: (_column: string, ids: string[]) => ({ data: rows.filter(row => ids.includes(row.id)), error: null }),
         order: (column: string, options: { ascending: boolean }) => {
           ordering.push(`${column}:${options.ascending}`)
           return query
@@ -62,4 +63,17 @@ describe('getOrders pagination', () => {
     serveOrders(true)
     await expect(getOrders('shop')).rejects.toThrow('Page unavailable')
   })
+})
+
+it('loads only one page and a lookahead row even with 1,201 orders', async () => {
+  const requests = serveOrders()
+  expect(await getOrders('shop', { page: 2 })).toEqual(rows.slice(25, 51))
+  expect(requests).toEqual([{ from: 25, to: 50, orders: ['created_at:false', 'id:false'], organization: 'shop' }])
+})
+
+it('matches international phones across candidate batches before paging', async () => {
+  const requests = serveOrders()
+  const result = await getOrders('shop', { page: 21, search: '+225 07 12 34 56 78' })
+  expect(result).toEqual(rows.slice(500, 526))
+  expect(requests.map(r => r.from)).toEqual([0, 500])
 })

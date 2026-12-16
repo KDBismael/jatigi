@@ -31,6 +31,7 @@ export default function DashboardPage() {
   const [preset, setPreset] = useState<DatePreset>('today')
   const [customFrom, setCustomFrom] = useState<string | undefined>()
   const [customTo, setCustomTo] = useState<string | undefined>()
+  const [exportError, setExportError] = useState('')
   const [isExporting, setIsExporting] = useState(false)
 
   const range = (preset === 'custom' && customFrom && customTo)
@@ -39,7 +40,7 @@ export default function DashboardPage() {
     ? getPeriodDates(preset)
     : getPeriodDates('today') // fallback while custom fields are being filled
 
-  const { data, isLoading, error } = useAnalytics(range)
+  const { data, isLoading, error } = useAnalytics(range, 'dashboard')
 
   function handlePeriodChange(p: DatePreset, from?: string, to?: string) {
     setPreset(p)
@@ -53,9 +54,14 @@ export default function DashboardPage() {
 
   async function handleExport() {
     if (!data) return
+    setExportError('')
     setIsExporting(true)
     try {
-      await exportDashboardToExcel(data, periodLabel, range)
+      const response = await fetch(`/api/analytics?view=analytics&from=${range.dateFrom}&to=${range.dateTo}`)
+      if (!response.ok) throw new Error()
+      await exportDashboardToExcel({ ...data, ...await response.json() }, periodLabel, range)
+    } catch {
+      setExportError('Export impossible. Réessayez.')
     } finally {
       setIsExporting(false)
     }
@@ -67,6 +73,7 @@ export default function DashboardPage() {
   if (isLoading) {
     return (
       <div className="space-y-6">
+      {exportError && <p role="alert" className="text-red-600">{exportError}</p>}
       <OnboardingChecklist />
       <BillingUsageBanner summary={summary} />
         <Skeleton className="h-8 w-48" />
@@ -113,6 +120,7 @@ export default function DashboardPage() {
         </Button>
       </div>
 
+      {exportError && <p role="alert" className="text-red-600">{exportError}</p>}
       <OnboardingChecklist />
       <BillingUsageBanner summary={summary} />
 

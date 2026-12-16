@@ -18,7 +18,7 @@ interface AnalyticsData {
   slotPerformance: SlotPerformance[]
 }
 
-export function useAnalytics(range: DateRange) {
+export function useAnalytics(range: DateRange, view: 'dashboard' | 'analytics') {
   const [data, setData] = useState<AnalyticsData | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -29,7 +29,7 @@ export function useAnalytics(range: DateRange) {
       setIsLoading(true)
       setError(null)
       try {
-        const response = await fetch(`/api/analytics?from=${range.dateFrom}&to=${range.dateTo}`, { signal: controller.signal })
+        const response = await fetch(`/api/analytics?from=${range.dateFrom}&to=${range.dateTo}&view=${view}`, { signal: controller.signal })
         if (!response.ok) throw new Error('Accès refusé')
         setData(await response.json())
       } catch (caught) {
@@ -39,7 +39,7 @@ export function useAnalytics(range: DateRange) {
       }
     })
     return () => controller.abort()
-  }, [range.dateFrom, range.dateTo])
+  }, [range.dateFrom, range.dateTo, view])
 
   return { data, isLoading, error }
 }

@@ -1,3 +1,6 @@
+import { MANAGER_STATUSES } from '@/lib/order-access'
+import { matchesOrderSearch } from '@/lib/order-search'
+import { PAGE_SIZE } from '@/lib/table-page'
 import { createAdminClient, createClient } from '@/services/supabase/server'
 import type { Order } from '@/types/order'
 import type { OrderInput, OrderStatusUpdate } from '@/lib/schemas/order.schema'
@@ -19,24 +22,65 @@ export interface OrderUpdate {
   payment_method?: PaymentMethod | '' | null
 }
 
-export async function getOrders(organizationId: string): Promise<Order[]> {
-  const supabase = await createAdminClient()
-  const orders: Order[] = []
-  const pageSize = 500
-  for (let offset = 0; ; offset += pageSize) {
-    const { data, error } = await supabase
-      .from('orders')
-      .select('*, seller:sales_people!orders_seller_id_fkey(id, full_name), live_session:live_sessions(id, name, session_date, slot), delivery_driver:delivery_drivers(id, name, phone), order_lines(*, product:products(name))')
-      .eq('organization_id', organizationId)
-      .order('created_at', { ascending: false })
-      .order('id', { ascending: false })
-      .range(offset, offset + pageSize - 1)
+interface ListOptions {
+  page?: number
+  dateFrom?: string
+  dateTo?: string
+  status?: string
+  search?: string
+  deliverySearch?: string
+  live?: string
+  manager?: boolean
+}
 
-    if (error) throw new Error(error.message)
-    const page = (data ?? []) as Order[]
-    orders.push(...page)
-    if (page.length < pageSize) return orders
+export async function getOrders(organizationId: string, options: ListOptions = {}): Promise<Order[]> {
+  const supabase = await createAdminClient()
+  const columns = '*, seller:sales_people!orders_seller_id_fkey(id, full_name), live_session:live_sessions(id, name, session_date, slot), delivery_driver:delivery_drivers(id, name, phone), order_lines(*, product:products(name))'
+  function scopedQuery(selection: string) {
+    let query = supabase.from('orders').select(selection).eq('organization_id', organizationId)
+    if (options.manager) query = query.not('delivery_driver_id', 'is', null).in('status', MANAGER_STATUSES)
+    if (options.dateFrom) query = query.gte('order_date', options.dateFrom)
+    if (options.dateTo) query = query.lte('order_date', options.dateTo)
+    if (options.status) query = query.eq('status', options.status)
+    if (options.live) query = query.eq('live_session_id', options.live)
+    return query.order('created_at', { ascending: false }).order('id', { ascending: false })
   }
+
+  // Read one extra row to detect a next page without a separate count.
+  const start = ((options.page ?? 1) - 1) * PAGE_SIZE
+  const end = start + PAGE_SIZE
+  if (options.page && !options.search && !options.deliverySearch) {
+    const { data, error } = await scopedQuery(columns).range(start, end)
+    if (error) throw new Error(error.message)
+    return data as unknown as Order[]
+  }
+
+  // Preserve local/international phone matching. Scan only compact candidates
+  // within the selected period, then hydrate the visible matches.
+  const searching = options.search || options.deliverySearch
+  const selection = searching
+    ? 'id,client_name,client_phone' + (options.deliverySearch ? ',delivery_driver:delivery_drivers(id,name)' : '')
+    : columns
+  const orders: Order[] = []
+  const ids: string[] = []
+  let matched = 0
+  for (let offset = 0; ; offset += 500) {
+    const { data, error } = await scopedQuery(selection).range(offset, offset + 499)
+    if (error) throw new Error(error.message)
+    const rows = (data ?? []) as unknown as Order[]
+    if (!searching) orders.push(...rows)
+    else for (const row of rows) {
+      if (options.search && !matchesOrderSearch(row, options.search)) continue
+      if (options.deliverySearch && !row.delivery_driver?.name.toLowerCase().includes(options.deliverySearch.toLowerCase())) continue
+      if (matched++ >= start) ids.push(row.id)
+      if (matched > end) break
+    }
+    if (rows.length < 500 || matched > end) break
+  }
+  if (!ids.length) return orders
+  const { data, error } = await scopedQuery(columns).in('id', ids)
+  if (error) throw new Error(error.message)
+  return data as unknown as Order[]
 }
 
 export async function getOrderById(id: string, organizationId: string): Promise<Order | null> {

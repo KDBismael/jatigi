@@ -1,3 +1,4 @@
+import { PAGE_SIZE, type ListPage } from '@/lib/table-page'
 import { createAdminClient, createClient } from '@/services/supabase/server'
 import type { Product } from '@/types/product'
 import { ProductCreationAcknowledgedError } from '@/lib/product-errors'
@@ -6,6 +7,24 @@ const productSelection = '*, offers:product_offers(*), variants:product_variants
 
 type ProductInsert = Omit<Product, 'id' | 'created_at' | 'updated_at' | 'is_active'>
 type ProductUpdate = Partial<ProductInsert> & { is_active?: boolean }
+
+export async function getProductPage(organizationId: string, { page, archived }: ListPage) {
+  const db = await createAdminClient()
+  const start = (page - 1) * PAGE_SIZE
+  const [items, other] = await Promise.all([
+    db.from('products').select(productSelection, { count: 'exact' })
+      .eq('organization_id', organizationId).eq('is_active', !archived)
+      .order('created_at', { ascending: false }).order('id', { ascending: false })
+      .range(start, start + PAGE_SIZE - 1),
+    db.from('products').select('id', { count: 'exact', head: true })
+      .eq('organization_id', organizationId).eq('is_active', archived),
+  ])
+  if (items.error || other.error) throw new Error('Catalogue indisponible')
+  return {
+    rows: items.data ?? [],
+    counts: { active: (archived ? other : items).count ?? 0, archived: (archived ? items : other).count ?? 0 },
+  }
+}
 
 export async function getProducts(organizationId: string): Promise<Product[]> {
   const supabase = await createAdminClient()

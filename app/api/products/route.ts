@@ -1,8 +1,9 @@
+import { parseListPage } from '@/lib/table-page'
 import { NextRequest, NextResponse } from 'next/server'
 import { invalidRequest } from '@/lib/api-validation'
 import { createClient } from '@/services/supabase/server'
 import { productSchema } from '@/lib/schemas/product.schema'
-import { createProduct, getProducts } from '@/services/product-service'
+import { createProduct, getProducts, getProductPage } from '@/services/product-service'
 import { ProductCreationAcknowledgedError } from '@/lib/product-errors'
 import { recordEvent } from '@/services/analytics-events-service'
 
@@ -21,12 +22,16 @@ async function getAuthContext() {
   return { user, profile }
 }
 
-export async function GET() {
+export async function GET(request?: Request) {
   try {
     const ctx = await getAuthContext()
     if (!ctx) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
     if(ctx.profile.role==='manager')return NextResponse.json({error:'Accès refusé'},{status:403})
+    const page = parseListPage(request)
+    if (page && ctx.profile.role === 'admin') {
+      return NextResponse.json(await getProductPage(ctx.profile.organization_id, page))
+    }
     const products = await getProducts(ctx.profile.organization_id)
 
     if (ctx.profile.role !== 'admin') {

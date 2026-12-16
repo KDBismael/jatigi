@@ -1,5 +1,7 @@
 "use client";
 
+import { PAGE_SIZE } from '@/lib/table-page'
+import { TablePagination } from '@/components/ui/table-pagination'
 import { deliveryDriverSchema } from "@/lib/schemas/delivery-driver.schema";
 import { FormEvent, useState } from "react";
 import { useDeliveryDrivers } from "@/hooks/use-delivery-drivers";
@@ -16,8 +18,6 @@ import { ParcelExport } from "@/components/orders/parcel-export";
 import { formatCurrency } from "@/lib/utils";
 
 export default function DeliveriesPage() {
-  const { drivers, isLoading, error, create, settle, setActive } =
-    useDeliveryDrivers();
   const { isAdmin, canManageDeliveries } = useRole();
   const canSettle = isAdmin || canManageDeliveries;
   const { summary } = useSubscription();
@@ -25,6 +25,8 @@ export default function DeliveriesPage() {
   const tab = selectedTab ?? (summary && summary.plan !== "discovery" ? "daily" : "global");
   const [showDriverForm, setShowDriverForm] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
+  const { drivers, isLoading, error, create, settle, setActive, page, setPage, counts, totals: globalTotals } =
+    useDeliveryDrivers(tab === 'daily' ? 'balances' : showArchived ? 'archived' : 'active')
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [phoneError, setPhoneError] = useState("");
@@ -148,7 +150,7 @@ export default function DeliveriesPage() {
     );
   }
 
-  const totals = drivers.reduce(
+  const totals = globalTotals ?? drivers.reduce(
     (sum, driver) => ({
       active: sum.active + driver.packages_in_progress,
       delivered: sum.delivered + driver.packages_delivered,
@@ -317,17 +319,17 @@ export default function DeliveriesPage() {
                 <Button
                   size="sm"
                   variant={showArchived ? "secondary" : "primary"}
-                  onClick={() => setShowArchived(false)}
+                  onClick={() => { setPage?.(1); setShowArchived(false); setHistoryId(null) }}
                 >
-                  Actifs ({drivers.filter((driver) => driver.is_active).length})
+                  Actifs ({counts?.active ?? drivers.filter((driver) => driver.is_active).length})
                 </Button>
                 <Button
                   size="sm"
                   variant={showArchived ? "primary" : "secondary"}
-                  onClick={() => setShowArchived(true)}
+                  onClick={() => { setPage?.(1); setShowArchived(true); setHistoryId(null) }}
                 >
                   Archivés (
-                  {drivers.filter((driver) => !driver.is_active).length})
+                  {counts?.archived ?? drivers.filter((driver) => !driver.is_active).length})
                 </Button>
               </div>
             </CardHeader>
@@ -560,6 +562,7 @@ export default function DeliveriesPage() {
                       </tbody>
                     </table>
                   </div>
+                  {counts && <TablePagination page={page} hasMore={page * PAGE_SIZE < (showArchived ? counts.archived : counts.active)} onPage={setPage} />}
                 </>
               )}
             </CardContent>

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import DashboardPage from '@/app/(app)/dashboard/page'
 import { formatAmount } from '@/lib/utils'
 
@@ -15,8 +15,11 @@ vi.mock('@/components/dashboard/revenue-chart', () => ({ RevenueChart: () => <di
 vi.mock('@/lib/dashboard-export', () => ({ exportDashboardToExcel: mocks.export }))
 const metrics = { revenue: 900000, estimated_profit: 400000, average_basket: 30000, total_orders: 31, delivered_orders: 30, cancelled_orders: 1, expense_total: 5000, cost_of_goods: 495000 }
 const data = { stats: { total_revenue: 60000, net_profit: -5000, total_orders: 5, delivered_orders: 3, in_progress_orders: 1, cancelled_orders: 1 }, today: metrics, month: metrics, goals: [], products: [], channels: [], revenue: [], sellerPerformance: [], livePerformance: [], slotPerformance: [] }
-afterEach(() => { cleanup(); vi.clearAllMocks() })
-it('affiche quatre KPI de la période et calcule le panier sur les commandes livrées', () => {
+afterEach(() => { cleanup(); vi.clearAllMocks(); vi.unstubAllGlobals() })
+it('affiche quatre KPI de la période et calcule le panier sur les commandes livrées', async () => {
+ const details = { products: [{ name: 'Test' }], channels: [] }
+ const fetcher = vi.fn(async () => Response.json(details))
+ vi.stubGlobal('fetch', fetcher)
  mocks.analytics.mockReturnValue({ data, isLoading: false, error: null })
  render(<DashboardPage />)
  const kpis = screen.getByRole('region', { name: 'Indicateurs de la période' })
@@ -28,7 +31,8 @@ it('affiche quatre KPI de la période et calcule le panier sur les commandes liv
  const range = mocks.analytics.mock.calls.at(-1)?.[0]
  expect(range.dateFrom).not.toBe(range.dateTo)
  fireEvent.click(screen.getByRole('button', { name: 'Exporter en Excel' }))
- expect(mocks.export).toHaveBeenCalledWith(data, '7 jours', range)
+ expect(fetcher).toHaveBeenCalledWith(`/api/analytics?view=analytics&from=${range.dateFrom}&to=${range.dateTo}`)
+ await waitFor(() => expect(mocks.export).toHaveBeenCalledWith({ ...data, ...details }, '7 jours', range))
 })
 it('garde un panier nul sans livraison et conserve les états vides et le bloc mensuel', () => {
  mocks.analytics.mockReturnValue({ data: { ...data, stats: { ...data.stats, total_revenue: 0, delivered_orders: 0 } }, isLoading: false, error: null })

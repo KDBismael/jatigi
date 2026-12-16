@@ -20,7 +20,7 @@ export default function NewOrderPage() {
   const router = useRouter()
   const { create } = useOrders()
   const { products } = useProducts()
-  const { drivers } = useDeliveryDrivers()
+  const { drivers } = useDeliveryDrivers('options')
   const { sellers, lives } = useOrderOptions()
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)

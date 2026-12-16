@@ -101,3 +101,10 @@ describe('complete delivery financial history', () => {
     expect(writes).toEqual([])
   })
 })
+
+it('loads driver choices without reading orders or settlements', async () => {
+  const { requests } = serveFinancialHistory()
+  const choices = await getDeliveryDrivers('shop', 'options')
+  expect(choices[0]).toMatchObject({ id: 'driver', name: 'Koffi' })
+  expect(requests.map(request => request.table)).toEqual(['delivery_drivers'])
+})

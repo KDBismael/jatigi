@@ -46,7 +46,7 @@ export default function OrderDetailPage() {
   
   const isAdmin = useAuthStore((s) => s.isAdmin());
   const canSettle = canManageDeliveries(useAuthStore((s) => s.profile?.role));
-  const { drivers } = useDeliveryDrivers();
+  const { drivers } = useDeliveryDrivers('options');
   const { sellers, lives } = useOrderOptions();
   const [order, setOrder] = useState<Order | null>(null);
   const [isLoading, setIsLoading] = useState(true);

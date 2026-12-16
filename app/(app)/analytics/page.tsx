@@ -21,7 +21,7 @@ export default function AnalyticsPage() {
     ? getPeriodDates(preset)
     : getPeriodDates('today')
 
-  const { data, isLoading } = useAnalytics(range)
+  const { data, isLoading } = useAnalytics(range, 'analytics')
 
   function handlePeriodChange(p: DatePreset, from?: string, to?: string) {
     setPreset(p)

@@ -2,38 +2,62 @@
 
 import { notifyBillingUsageChanged } from '@/lib/billing/usage-events'
 
-import { useEffect } from 'react'
-import { useOrderStore } from '@/stores/order-store'
+import { useEffect, useState } from 'react'
+import type { OrderFilter } from '@/stores/order-store'
 import type { OrderInput } from '@/lib/schemas/order.schema'
 import type { OrderStatus } from '@/lib/constants'
-import { matchesOrderSearch } from '@/lib/order-search'
+import type { Order } from '@/types/order'
 import { responseError } from '@/lib/response-error'
 
-export function useOrders() {
-  const { orders, filters, isLoading, setOrders, addOrder, setFilters, updateOrderStatus, setLoading } =
-    useOrderStore()
+export function useOrders({ list, live }: { list?: boolean; live?: string } = {}) {
+  const [filters, changeFilters] = useState<OrderFilter>({})
+  const [page, setPage] = useState(1)
+  const [revision, setRevision] = useState(0)
+  const [result, setResult] = useState({ key: '', rows: [] as Order[], hasMore: false, error: '' })
+  const [search, setSearch] = useState('["",""]')
+  const typed = JSON.stringify([filters.search ?? '', filters.deliverySearch ?? ''])
+  useEffect(() => {
+    if (!list) return
+    const timer = setTimeout(() => setSearch(typed), 300)
+    return () => clearTimeout(timer)
+  }, [typed, list])
+
+  function setFilters(next: OrderFilter) {
+    changeFilters(previous => ({ ...previous, ...next }))
+    setPage(1)
+  }
+
+  const params = new URLSearchParams({ page: String(page) })
+  for (const [name, value] of Object.entries(filters)) {
+    if (value) params.set(name, value)
+  }
+  const pendingSearch = search !== typed
+  const url = live ? '/api/orders?live=' + encodeURIComponent(live)
+    : list && filters.dateFrom && !pendingSearch ? '/api/orders?' + params : ''
+  const key = url + '#' + revision
+  const isLoading = Boolean(list || live) && (!url || result.key !== key)
+  const retry = () => setRevision(n => n + 1)
 
   useEffect(() => {
-    setLoading(true)
-    fetch('/api/orders')
-      .then((r) => {
-        if (!r.ok) throw new Error('Impossible de charger les commandes')
-        return r.json()
+    if (!url) return
+    const controller = new AbortController()
+    const { signal } = controller
+    fetch(url, { signal })
+      .then(async response => {
+        if (!response.ok) throw new Error()
+        const rows: Order[] = await response.json()
+        if (signal.aborted) return
+        if (!rows.length && page > 1) {
+          setPage(page - 1)
+          return
+        }
+        setResult({ key, rows, hasMore: response.headers.get('X-Has-More') === 'true', error: '' })
       })
-      .then(setOrders)
-      .catch(() => setOrders([]))
-      .finally(() => setLoading(false))
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps
-
-  const filteredOrders = orders.filter((o) => {
-    if (filters.status && o.status !== filters.status) return false
-    if (filters.dateFrom && o.order_date < filters.dateFrom) return false
-    if (filters.dateTo && o.order_date > filters.dateTo) return false
-    if (filters.search && !matchesOrderSearch(o, filters.search)) return false
-    if (filters.deliverySearch && !o.delivery_driver?.name.toLowerCase().includes(filters.deliverySearch.toLowerCase()))
-      return false
-    return true
-  })
+      .catch(() => {
+        if (!signal.aborted) setResult({ key, rows: [], hasMore: false, error: 'Impossible de charger les commandes.' })
+      })
+    return () => controller.abort()
+  }, [url, key, page])
 
   async function create(input: OrderInput) {
     const res = await fetch('/api/orders', {
@@ -47,7 +71,7 @@ export function useOrders() {
     }
     const order = await res.json()
     notifyBillingUsageChanged()
-    addOrder(order)
+    if (live) setResult(previous => ({ ...previous, rows: [order, ...previous.rows.filter(row => row.id !== order.id)] }))
     return order
   }
 
@@ -58,8 +82,9 @@ export function useOrders() {
       body: JSON.stringify({ status }),
     })
     if (!res.ok) throw await responseError(res, 'Changement de statut impossible. Réessayez.')
-    updateOrderStatus(id, status)
+    retry()
   }
 
-  return { orders: filteredOrders, allOrders: orders, filters, isLoading, create, updateStatus, setFilters }
+  return { orders: result.rows, allOrders: result.rows, filters, isLoading, create, updateStatus, setFilters,
+    page, setPage, hasMore: result.hasMore, error: isLoading ? '' : result.error, retry }
 }

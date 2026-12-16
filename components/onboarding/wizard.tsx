@@ -35,7 +35,7 @@ function Wizard() {
   const [driverPhoneError, setDriverPhoneError] = useState("");
   const lock = useRef(false);
   const { products, create: createProduct } = useProducts();
-  const { drivers, create: createDriver } = useDeliveryDrivers();
+  const { drivers, create: createDriver } = useDeliveryDrivers('options');
   const { create: createOrder } = useOrders();
   const { sellers, lives } = useOrderOptions();
   const load = useCallback(async () => {

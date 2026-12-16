@@ -178,3 +178,12 @@ describe('périmètre SQL responsable livraisons',()=>{
   }finally{await db.query("UPDATE profiles SET role='admin' WHERE id=$1",[manager])}
  })
 })
+
+it('keeps delivery balances across pages and excludes other shops', async () => {
+  const select = 'SELECT delivery_summary_page($1, $2, $3, 1) AS result'
+  const first = (await db.query<{result: {rows: {organization_id:string}[]; totals: unknown}}>(select, [org, null, 0])).rows[0].result
+  const next = (await db.query<{result: {totals: unknown}}>(select, [org, null, 1])).rows[0].result
+  expect(first.rows).toHaveLength(1)
+  expect(first.rows[0].organization_id).toBe(org)
+  expect(first.totals).toEqual(next.totals)
+})

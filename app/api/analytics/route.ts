@@ -1,10 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/services/supabase/server'
 import {
-  getDashboardStats,
+  getDashboardSeries,
   getProductPerformance,
   getChannelStats,
-  getRevenueByPeriod,
   getCeoDashboard,
 } from '@/services/analytics-service'
 import { getPeriodDates, type DateRange } from '@/lib/date-periods'
@@ -40,15 +39,21 @@ export async function GET(request: NextRequest) {
     const [year, month] = abidjanToday.split('-').map(Number)
     const monthStart = `${year}-${String(month).padStart(2,'0')}-01`
     const nextMonth = month === 12 ? `${year + 1}-01-01` : `${year}-${String(month + 1).padStart(2,'0')}-01`
-    const [stats, products, channels, revenue, ceo] = await Promise.all([
-      getDashboardStats(range, admin.profile.organization_id),
-      getProductPerformance(range, admin.profile.organization_id),
-      getChannelStats(range, admin.profile.organization_id),
-      getRevenueByPeriod(range, admin.profile.organization_id),
-      getCeoDashboard(admin.profile.organization_id, abidjanToday, monthStart, nextMonth),
+    const org = admin.profile.organization_id
+    const view = searchParams.get('view')
+    const breakdown = async () => {
+      const [products, channels] = await Promise.all([
+        getProductPerformance(range, org), getChannelStats(range, org),
+      ])
+      return { products, channels }
+    }
+    if (view === 'analytics') return NextResponse.json(await breakdown())
+    const [series, ceo, details] = await Promise.all([
+      getDashboardSeries(range, org),
+      getCeoDashboard(org, abidjanToday, monthStart, nextMonth),
+      view === 'dashboard' ? null : breakdown(),
     ])
-
-    return NextResponse.json({ stats, products, channels, revenue, ...ceo })
+    return NextResponse.json({ ...series, ...ceo, ...details })
   } catch (err) {
     return NextResponse.json({ error: String(err) }, { status: 500 })
   }

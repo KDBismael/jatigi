@@ -11,11 +11,33 @@ type DetailKey='topProducts'|'sellers'|'lives'|'channels'
 
 export default function ReportsPage(){
   const[type,setType]=useState<ReportPeriod>('monthly'),[anchor,setAnchor]=useState(abidjanToday())
-  const[report,setReport]=useState<PeriodicReport|null>(null),[history,setHistory]=useState<PeriodicReport[]>([])
+  const[report,setReport]=useState<PeriodicReport|null>(null),[history,setHistory]=useState<Pick<PeriodicReport,'id'|'period_start'>[]>([])
   const[loading,setLoading]=useState(true),[error,setError]=useState(''),[regenerating,setRegenerating]=useState(false)
-  useEffect(()=>{void Promise.all([fetch(`/api/reports?type=${type}&anchor=${anchor}`),fetch(`/api/reports?type=${type}&history=1`)]).then(async([r,h])=>{if(!r.ok)throw new Error('Impossible de calculer ce bilan');setReport(await r.json());const hd=await h.json();setHistory(Array.isArray(hd)?hd:[])}).catch(e=>setError(e instanceof Error?e.message:'Erreur inconnue')).finally(()=>setLoading(false))},[type,anchor])
-  function changeType(next:ReportPeriod){setLoading(true);setError('');setType(next);setAnchor(abidjanToday())}
-  function changeAnchor(next:string){setLoading(true);setError('');setAnchor(next)}
+  useEffect(() => {
+    const controller = new AbortController()
+    const { signal } = controller
+    fetch(`/api/reports?type=${type}&history=1`, { signal })
+      .then(r => r.ok ? r.json() : [])
+      .then(rows => { if (!signal.aborted) setHistory(rows) })
+      .catch(() => { if (!signal.aborted) setHistory([]) })
+    return () => controller.abort()
+  }, [type])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    const { signal } = controller
+    fetch(`/api/reports?type=${type}&anchor=${anchor}`, { signal })
+      .then(r => {
+        if (!r.ok) throw new Error('Impossible de calculer ce bilan')
+        return r.json()
+      })
+      .then(row => { if (!signal.aborted) setReport(row) })
+      .catch(e => { if (!signal.aborted) setError(e.message) })
+      .finally(() => { if (!signal.aborted) setLoading(false) })
+    return () => controller.abort()
+  }, [type, anchor])
+  function changeType(next:ReportPeriod){if(next===type && anchor===abidjanToday())return;setHistory([]);setLoading(true);setError('');setType(next);setAnchor(abidjanToday())}
+  function changeAnchor(next:string){if(next===anchor)return;setLoading(true);setError('');setAnchor(next)}
   async function regenerate(){setRegenerating(true);const res=await fetch('/api/reports',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type,anchor})});if(!res.ok)setError((await res.json()).error??'Régénération impossible');else setReport(await res.json());setRegenerating(false)}
   async function excel(){if(!report)return;const XLSX=await import('xlsx'),wb=XLSX.utils.book_new(),s=report.snapshot;XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(Object.entries(s).filter(([,v])=>!Array.isArray(v)).map(([Indicateur,Valeur])=>({Indicateur,Valeur}))),'Résumé');for(const[key,label]of [['topProducts','Produits'],['sellers','Vendeurs'],['lives','Lives'],['channels','Canaux']] as const){const rows=s[key];if(Array.isArray(rows))XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows),label)}XLSX.writeFile(wb,`warko-bilan-${type}-${report.period_start}_${report.period_end}.xlsx`)}
   const range=getReportRange(type,anchor),canNext=moveReportAnchor(type,anchor,1)<=abidjanToday()

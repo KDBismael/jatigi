@@ -1,9 +1,10 @@
+import { parseListPage } from '@/lib/table-page'
 import { billingErrorResponse } from '@/lib/billing/access'
 import { canManageDeliveries } from '@/lib/delivery-access'
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/services/supabase/server'
 import { deliveryDriverSchema } from '@/lib/schemas/delivery-driver.schema'
-import { createDeliveryDriver, getDeliveryDrivers } from '@/services/delivery-driver-service'
+import { createDeliveryDriver, getDeliveryDrivers, getDriverPage } from '@/services/delivery-driver-service'
 import { recordEvent } from '@/services/analytics-events-service'
 
 async function getAuthContext() {
@@ -14,10 +15,18 @@ async function getAuthContext() {
   return profile?.organization_id ? { user, profile } : null
 }
 
-export async function GET() {
+export async function GET(request?: Request) {
   const auth = await getAuthContext()
   if (!auth) return NextResponse.json({ error: 'Non autorisé' }, { status: 401 })
   try {
+    if (request && new URL(request.url).searchParams.get('view') === 'options') {
+      return NextResponse.json(await getDeliveryDrivers(auth.profile.organization_id, 'options'))
+    }
+    const page = parseListPage(request)
+    if (page || (request && new URL(request.url).searchParams.get('view') === 'balances')) {
+      if (!canManageDeliveries(auth.profile.role)) return NextResponse.json({ error: 'Accès refusé' }, { status: 403 })
+      return NextResponse.json(await getDriverPage(auth.profile.organization_id, page))
+    }
     const drivers = await getDeliveryDrivers(auth.profile.organization_id)
     if (!canManageDeliveries(auth.profile.role)) {
       return NextResponse.json(drivers.map((driver) => ({

@@ -4,7 +4,7 @@ import { create } from 'zustand'
 import type { Order } from '@/types/order'
 import type { OrderStatus } from '@/lib/constants'
 
-interface OrderFilter {
+export interface OrderFilter {
   status?: OrderStatus | ''
   dateFrom?: string
   dateTo?: string

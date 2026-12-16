@@ -1,6 +1,7 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
+import { TablePagination } from '@/components/ui/table-pagination'
 import Link from 'next/link'
 import { useOrders } from '@/hooks/use-orders'
 import { OrderTable } from '@/components/orders/order-table'
@@ -15,8 +16,9 @@ import { useAuthStore } from '@/stores/auth-store'
 import { getPeriodDates, type DatePreset } from '@/lib/date-periods'
 
 export default function OrdersPage() {
-  const { orders, filters, isLoading, updateStatus, setFilters } = useOrders()
-  const { organization } = useAuthStore()
+  const { orders, filters, isLoading, updateStatus, setFilters, page, setPage, hasMore, error, retry } = useOrders({ list: true })
+  const listStart = useRef<HTMLDivElement>(null)
+  const organization = useAuthStore(state => state.organization)
   const isManager = useAuthStore(s=>s.profile?.role==='manager')
   const isAdmin = useAuthStore((state) => state.isAdmin())
 
@@ -53,7 +55,7 @@ export default function OrdersPage() {
           <h1 className="text-2xl font-bold text-gray-900">Commandes</h1>
           <p className="text-gray-500 text-sm mt-1">
             {organization?.name && <span className="text-indigo-600 font-medium">{organization.name} · </span>}
-            {orders.length} commande(s)
+            <span role="status">{isLoading ? 'Chargement…' : error ? '' : orders.length + ' commande(s) sur cette page'}</span>
           </p>
         </div>
         {!isManager && <Link href="/orders/new">
@@ -76,18 +78,30 @@ export default function OrdersPage() {
       {isAdmin && <ParcelExport />}
 
       <Card>
+        <div ref={listStart} className="scroll-mt-20" />
         <CardHeader>
           <h2 className="font-semibold text-gray-900">Liste des commandes</h2>
         </CardHeader>
         <CardContent>
-          {isLoading ? (
+          <TablePagination page={page} hasMore={hasMore} busy={isLoading} onPage={setPage} />
+          {error ? (
+            <div role="alert">{error} <Button onClick={retry}>Réessayer</Button></div>
+          ) : isLoading && !orders.length ? (
             <div className="space-y-3">
               {[...Array(5)].map((_, i) => (
                 <Skeleton key={i} className="h-12 w-full" />
               ))}
             </div>
           ) : (
-            <OrderTable orders={orders} onStatusChange={updateStatus} />
+            <div inert={isLoading} aria-busy={isLoading} className={isLoading ? 'opacity-50' : ''}>
+              <OrderTable orders={orders} onStatusChange={updateStatus} />
+            </div>
+          )}
+          {!error && orders.length > 5 && (
+            <TablePagination page={page} hasMore={hasMore} busy={isLoading} onPage={next => {
+              setPage(next)
+              listStart.current?.scrollIntoView({ block: 'start' })
+            }} />
           )}
         </CardContent>
       </Card>
