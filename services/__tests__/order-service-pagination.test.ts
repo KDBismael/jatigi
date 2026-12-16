@@ -25,6 +25,8 @@ function serveOrders(failAfterFirstPage = false) {
       const query = {
         select: () => query,
         eq: (_column: string, value: string) => { organization = value; return query },
+        gte: () => query,
+        lte: () => query,
         in: (_column: string, ids: string[]) => ({ data: rows.filter(row => ids.includes(row.id)), error: null }),
         order: (column: string, options: { ascending: boolean }) => {
           ordering.push(`${column}:${options.ascending}`)
@@ -67,13 +69,19 @@ describe('getOrders pagination', () => {
 
 it('loads only one page and a lookahead row even with 1,201 orders', async () => {
   const requests = serveOrders()
-  expect(await getOrders('shop', { page: 2 })).toEqual(rows.slice(25, 51))
-  expect(requests).toEqual([{ from: 25, to: 50, orders: ['created_at:false', 'id:false'], organization: 'shop' }])
+  expect(await getOrders('shop', { page: 2 })).toEqual(rows.slice(50, 101))
+  expect(requests).toEqual([{ from: 50, to: 100, orders: ['created_at:false', 'id:false'], organization: 'shop' }])
 })
 
 it('matches international phones across candidate batches before paging', async () => {
   const requests = serveOrders()
-  const result = await getOrders('shop', { page: 21, search: '+225 07 12 34 56 78' })
-  expect(result).toEqual(rows.slice(500, 526))
+  const result = await getOrders('shop', { page: 11, search: '+225 07 12 34 56 78' })
+  expect(result).toEqual(rows.slice(500, 551))
   expect(requests.map(r => r.from)).toEqual([0, 500])
+})
+
+it('keeps every matching order across batches for a full day search', async () => {
+  serveOrders()
+  const day = '2026-10-01'
+  expect(await getOrders('shop', { dateFrom: day, dateTo: day, search: 'Awa' })).toEqual(rows)
 })

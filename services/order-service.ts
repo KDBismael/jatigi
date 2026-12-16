@@ -1,6 +1,6 @@
 import { MANAGER_STATUSES } from '@/lib/order-access'
 import { matchesOrderSearch } from '@/lib/order-search'
-import { PAGE_SIZE } from '@/lib/table-page'
+import { ORDER_PAGE_SIZE } from '@/lib/table-page'
 import { createAdminClient, createClient } from '@/services/supabase/server'
 import type { Order } from '@/types/order'
 import type { OrderInput, OrderStatusUpdate } from '@/lib/schemas/order.schema'
@@ -47,8 +47,8 @@ export async function getOrders(organizationId: string, options: ListOptions = {
   }
 
   // Read one extra row to detect a next page without a separate count.
-  const start = ((options.page ?? 1) - 1) * PAGE_SIZE
-  const end = start + PAGE_SIZE
+  const start = ((options.page ?? 1) - 1) * ORDER_PAGE_SIZE
+  const end = start + ORDER_PAGE_SIZE
   if (options.page && !options.search && !options.deliverySearch) {
     const { data, error } = await scopedQuery(columns).range(start, end)
     if (error) throw new Error(error.message)
@@ -58,7 +58,7 @@ export async function getOrders(organizationId: string, options: ListOptions = {
   // Preserve local/international phone matching. Scan only compact candidates
   // within the selected period, then hydrate the visible matches.
   const searching = options.search || options.deliverySearch
-  const selection = searching
+  const selection = searching && options.page
     ? 'id,client_name,client_phone' + (options.deliverySearch ? ',delivery_driver:delivery_drivers(id,name)' : '')
     : columns
   const orders: Order[] = []
@@ -72,6 +72,10 @@ export async function getOrders(organizationId: string, options: ListOptions = {
     else for (const row of rows) {
       if (options.search && !matchesOrderSearch(row, options.search)) continue
       if (options.deliverySearch && !row.delivery_driver?.name.toLowerCase().includes(options.deliverySearch.toLowerCase())) continue
+      if (!options.page) {
+        orders.push(row)
+        continue
+      }
       if (matched++ >= start) ids.push(row.id)
       if (matched > end) break
     }

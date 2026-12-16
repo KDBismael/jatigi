@@ -7,12 +7,13 @@ import { orderSchema } from '@/lib/schemas/order.schema'
 import { createOrder, getOrders } from '@/services/order-service'
 import { recordEvent } from '@/services/analytics-events-service'
 
-import { PAGE_SIZE } from '@/lib/table-page'
+import { ORDER_PAGE_SIZE } from '@/lib/table-page'
 import { STATUSES } from '@/lib/constants'
 import { z } from 'zod'
 
 const listQuery = z.object({
   page: z.coerce.number().int().positive().max(1000000).default(1),
+  fullDay: z.literal('1').optional(),
   dateFrom: z.iso.date().optional(),
   dateTo: z.iso.date().optional(),
   status: z.enum(STATUSES).optional(),
@@ -28,16 +29,18 @@ export async function GET(request?: Request) {
   const parsed = listQuery.safeParse(request ? Object.fromEntries(new URL(request.url).searchParams) : {})
   if (!parsed.success) return invalidRequest(parsed.error)
   const manager = ctx.profile.role === 'manager'
-  const { live, page } = parsed.data
+  const { live, page, fullDay, ...filters } = parsed.data
+  const singleDay = fullDay && filters.dateFrom && filters.dateFrom === filters.dateTo
+  const paginated = !live && !singleDay
   try {
     // Live capture needs the complete session for its running totals.
     const orders = await getOrders(ctx.profile.organization_id, live
       ? { live, manager }
-      : { ...parsed.data, page, manager })
+      : { ...filters, page: paginated ? page : undefined, manager })
     const visible = manager ? orders.filter(isDeliveryOrder) : orders
-    const rows = live ? visible : visible.slice(0, PAGE_SIZE)
+    const rows = paginated ? visible.slice(0, ORDER_PAGE_SIZE) : visible
     return NextResponse.json(rows.map(order => orderForRole(order, ctx.profile.role)), {
-      headers: { 'X-Has-More': String(!live && visible.length > PAGE_SIZE) },
+      headers: { 'X-Has-More': String(paginated && visible.length > ORDER_PAGE_SIZE) },
     })
   } catch (err) {
     return orderErrorResponse(err)

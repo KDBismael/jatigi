@@ -9,7 +9,7 @@ import type { OrderStatus } from '@/lib/constants'
 import type { Order } from '@/types/order'
 import { responseError } from '@/lib/response-error'
 
-export function useOrders({ list, live }: { list?: boolean; live?: string } = {}) {
+export function useOrders({ list, live, fullDay }: { fullDay?: boolean; list?: boolean; live?: string } = {}) {
   const [filters, changeFilters] = useState<OrderFilter>({})
   const [page, setPage] = useState(1)
   const [revision, setRevision] = useState(0)
@@ -31,6 +31,7 @@ export function useOrders({ list, live }: { list?: boolean; live?: string } = {}
   for (const [name, value] of Object.entries(filters)) {
     if (value) params.set(name, value)
   }
+  if (fullDay && filters.dateFrom === filters.dateTo) params.set('fullDay', '1')
   const pendingSearch = search !== typed
   const url = live ? '/api/orders?live=' + encodeURIComponent(live)
     : list && filters.dateFrom && !pendingSearch ? '/api/orders?' + params : ''

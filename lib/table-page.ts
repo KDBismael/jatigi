@@ -1,3 +1,4 @@
+export const ORDER_PAGE_SIZE = 50
 export const PAGE_SIZE = 25
 
 export interface PageCounts { active: number; archived: number }

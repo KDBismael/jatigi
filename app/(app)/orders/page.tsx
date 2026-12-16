@@ -16,7 +16,6 @@ import { useAuthStore } from '@/stores/auth-store'
 import { getPeriodDates, type DatePreset } from '@/lib/date-periods'
 
 export default function OrdersPage() {
-  const { orders, filters, isLoading, updateStatus, setFilters, page, setPage, hasMore, error, retry } = useOrders({ list: true })
   const listStart = useRef<HTMLDivElement>(null)
   const organization = useAuthStore(state => state.organization)
   const isManager = useAuthStore(s=>s.profile?.role==='manager')
@@ -25,6 +24,8 @@ export default function OrdersPage() {
   const [chosenPreset, setPreset] = useState<DatePreset | null>(null)
   const defaultPreset: DatePreset = isManager ? 'last7d' : 'today'
   const preset = chosenPreset ?? defaultPreset
+  const fullDay = preset === 'today' || preset === 'yesterday'
+  const { orders, filters, isLoading, updateStatus, setFilters, page, setPage, hasMore, error, retry } = useOrders({ list: true, fullDay })
   const [customFrom, setCustomFrom] = useState<string | undefined>()
   const [customTo, setCustomTo] = useState<string | undefined>()
 
@@ -55,7 +56,7 @@ export default function OrdersPage() {
           <h1 className="text-2xl font-bold text-gray-900">Commandes</h1>
           <p className="text-gray-500 text-sm mt-1">
             {organization?.name && <span className="text-indigo-600 font-medium">{organization.name} · </span>}
-            <span role="status">{isLoading ? 'Chargement…' : error ? '' : orders.length + ' commande(s) sur cette page'}</span>
+            <span role="status">{isLoading ? 'Chargement…' : error ? '' : orders.length + (fullDay ? ' commande(s)' : ' commande(s) sur cette page')}</span>
           </p>
         </div>
         {!isManager && <Link href="/orders/new">

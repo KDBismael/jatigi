@@ -44,3 +44,17 @@ it('shows the current status in the manager menu without offering earlier ones',
   expect(managerStatusOptions('confirmed')).toEqual(['confirmed', 'in_progress', 'delivered', 'cancelled', 'postponed', 'returned'])
   expect(managerStatusOptions('delivered')).toEqual(['in_progress', 'delivered', 'cancelled', 'postponed', 'returned'])
 })
+
+it('returns all visible orders for a full day and 50 for other ranges', async () => {
+  mocks.orders = Array.from({ length: 65 }, (_, id) => ({ id, status: 'confirmed', delivery_driver_id: 'driver' }))
+  const list = (query: string) => listOrders(new Request('https://example.org/api/orders?' + query))
+  const day = 'dateFrom=2026-12-16&dateTo=2026-12-16'
+  const daily = await list(day + '&fullDay=1')
+  expect(await daily.json()).toHaveLength(65)
+  expect(daily.headers.get('X-Has-More')).toBe('false')
+  for (const query of [day, 'dateFrom=2026-12-01&dateTo=2026-12-16&fullDay=1', 'fullDay=1']) {
+    const result = await list(query)
+    expect(await result.json()).toHaveLength(50)
+    expect(result.headers.get('X-Has-More')).toBe('true')
+  }
+})
