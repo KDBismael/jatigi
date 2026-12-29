@@ -106,7 +106,7 @@ export function OrderDeliveryCard({
             <span className="text-gray-600">
               À reverser par le livreur
               <br />
-              <span className="text-xs">hors frais de livraison</span>
+              <span className="text-xs">{order.internal_delivery ? "frais de livraison inclus" : "hors frais de livraison"}</span>
             </span>
             <strong className="text-base text-indigo-700">
               {formatCurrency(toReverse)}

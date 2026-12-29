@@ -4,6 +4,7 @@ import { optionalPhoneSchema } from './phone.schema'
 export const deliveryDriverSchema = z.object({
   name: z.string().trim().min(1, 'Nom requis').max(120),
   phone: optionalPhoneSchema,
+  is_internal: z.boolean().optional(),
 })
 
 export const deliverySettlementSchema = z.object({

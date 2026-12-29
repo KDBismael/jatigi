@@ -21,11 +21,9 @@ export function orderCollectibleAmount(lines: AmountLine[], confirmationAmount: 
   return orderAmounts(lines, deliveryFee, confirmationAmount).remainingAmount
 }
 
-/**
- * Amount the driver owes the shop once delivered: the delivery fee is the driver's
- * pay (never shop revenue), so only the parcel minus the shop-held deposit is remitted.
- */
-export function orderRemittableAmount(lines: AmountLine[], confirmationAmount: number): number {
+/** Only internal drivers remit the delivery fee to the shop. */
+export function orderRemittableAmount(lines: AmountLine[], confirmationAmount: number, internalFee = 0): number {
+  if (internalFee > 0) return orderCollectibleAmount(lines, confirmationAmount, internalFee)
   return Math.max(0, orderTotal(lines) - Math.max(0, Number(confirmationAmount || 0)))
 }
 

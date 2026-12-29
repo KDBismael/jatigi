@@ -56,7 +56,7 @@ it('refuse un téléphone invalide avant de créer un livreur et efface l’erre
  fireEvent.change(screen.getByLabelText('Téléphone'), { target: { value: '' } })
  expect(screen.queryByText(/numéro de téléphone valide/i)).toBeNull()
  fireEvent.click(screen.getByRole('button', { name: /^Ajouter$/ }))
- await vi.waitFor(() => expect(mocks.create).toHaveBeenCalledWith({ name: 'Koffi', phone: '' }))
+ await vi.waitFor(() => expect(mocks.create).toHaveBeenCalledWith({ name: 'Koffi', phone: '', is_internal: false }))
 })
 
 it('opens the included global delivery tracking for Discovery without hiding the daily upgrade', () => {

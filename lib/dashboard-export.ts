@@ -19,6 +19,7 @@ export function buildSummaryRows(stats: DashboardStats, periodLabel: string) {
   return [
     { Indicateur: 'Période', Valeur: periodLabel as string | number },
     { Indicateur: "Chiffre d'affaires (FCFA)", Valeur: stats.total_revenue },
+    ...(stats.delivery_income == null ? [] : [{ Indicateur: 'Dont revenus de livraison (FCFA)', Valeur: stats.delivery_income }]),
     { Indicateur: 'Bénéfice net (FCFA)', Valeur: stats.net_profit },
     { Indicateur: 'Total commandes', Valeur: stats.total_orders },
     { Indicateur: 'Livrées', Valeur: stats.delivered_orders },

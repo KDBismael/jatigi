@@ -265,6 +265,7 @@ export default function OrderDetailPage() {
   const toReverse = orderRemittableAmount(
     lines,
     order.confirmation_amount ?? 0,
+    order.internal_delivery ? order.delivery_fee : 0,
   );
 
   return (

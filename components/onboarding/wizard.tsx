@@ -5,6 +5,7 @@ import { useAuthStore } from "@/stores/auth-store";
 import { ProductForm } from "@/components/products/product-form";
 import { OrderForm } from "@/components/orders/order-form";
 import { useProducts } from "@/hooks/use-products";
+import { DriverType } from '@/components/deliveries/driver-settings'
 import { useDeliveryDrivers } from "@/hooks/use-delivery-drivers";
 import { useOrders } from "@/hooks/use-orders";
 import { useOrderOptions } from "@/hooks/use-order-options";
@@ -30,6 +31,7 @@ function Wizard() {
     kind: "product" | "driver" | "order";
     step: number;
   } | null>(null);
+  const [internal, setInternal] = useState(false)
   const [driverName, setDriverName] = useState("");
   const [driverPhone, setDriverPhone] = useState("");
   const [driverPhoneError, setDriverPhoneError] = useState("");
@@ -224,7 +226,7 @@ function Wizard() {
                 void act(() =>
                   completeCreation(
                     () =>
-                      createDriver({ name: driverName, phone: phone.data }),
+                      createDriver({ name: driverName, phone: phone.data, ...(internal ? { is_internal: true } : {}) }),
                     "driver",
                     3,
                   ),
@@ -240,6 +242,7 @@ function Wizard() {
                 value={driverName}
                 onChange={(event) => setDriverName(event.target.value)}
               />
+              <DriverType internal={internal} change={setInternal} />
               <Input
                 id="first-driver-phone"
                 label="Téléphone du livreur (optionnel)"

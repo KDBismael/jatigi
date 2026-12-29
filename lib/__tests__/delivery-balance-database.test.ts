@@ -187,3 +187,35 @@ it('keeps delivery balances across pages and excludes other shops', async () => 
   expect(first.rows[0].organization_id).toBe(org)
   expect(first.totals).toEqual(next.totals)
 })
+
+it('applique les frais internes aux colis ouverts et fige la livraison confirmée', async () => {
+  const id = await assign()
+  const due = async () => Number((await db.query<{amount:string}>('SELECT driver_balance($1,$2) amount',[org,driver])).rows[0].amount)
+  const before = await due()
+  expect((await attempts(id))[0].remittable_amount).toBe('13000.00')
+  await db.query('UPDATE delivery_drivers SET is_internal=true WHERE id=$1',[driver])
+  expect((await attempts(id))[0].remittable_amount).toBe('13500.00')
+  const version = (await db.query<{v:string}>("UPDATE orders SET status='confirmed' WHERE id=$1 RETURNING updated_at::text v",[id])).rows[0].v
+  await db.query(`INSERT INTO driver_access(driver_id,link_hash,pin_hash,session_hash,expires_at)
+    VALUES ($1,'link','pin','session',now()+interval '1 day'),($2,'other','other','foreign',now()+interval '1 day')`,[driver,otherDriver])
+  const confirm = async (token:string, v = version) => (await db.query<{ok:boolean}>('SELECT confirm_driver_delivery($1,$2,$3) ok',[token,id,v])).rows[0].ok
+  expect(await confirm('foreign')).toBe(false)
+  expect(await confirm('session', '2020-01-01')).toBe(false)
+  expect(await confirm('session')).toBe(true)
+  expect(await confirm('session')).toBe(true)
+  expect((await db.query('SELECT * FROM driver_confirmations WHERE order_id=$1',[id])).rows).toHaveLength(1)
+  await db.query('UPDATE delivery_drivers SET is_internal=false WHERE id=$1',[driver])
+  expect(await due()).toBe(before + 13500)
+  expect((await attempts(id))[0]).toMatchObject({ status:'delivered', remittable_amount:'13500.00' })
+  const summary = (await db.query<{s:{rows:{id:string;amount_due:number}[]}}>('SELECT delivery_summary_page($1,null,0,null) s',[org])).rows[0].s
+  expect(summary.rows.find(d=>d.id===driver)?.amount_due).toBe(await due())
+  const report = (await db.query<{s:{deliveryIncome:number}}>('SELECT build_period_snapshot($1,current_date,current_date) s',[org])).rows[0].s
+  expect(report.deliveryIncome).toBe(500)
+  for (let n = 1; n <= 6; n++) {
+    const attempt = await db.query<{key:string|null}>("SELECT driver_login_attempt('link') key")
+    expect(attempt.rows[0].key).toBe(n <= 5 ? 'pin' : null)
+  }
+  await db.query('UPDATE delivery_drivers SET is_active=false WHERE id=$1',[driver])
+  expect(await confirm('session')).toBe(false)
+  expect((await db.query('SELECT * FROM driver_access WHERE driver_id=$1',[driver])).rows).toHaveLength(0)
+})

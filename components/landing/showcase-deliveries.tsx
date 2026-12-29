@@ -33,7 +33,7 @@ export function ShowcaseDeliveries({
       </div>
       <p className="text-[10px] leading-relaxed text-gray-500">
         À remettre attendu : produits livrés après remises et acomptes conservés
-        par la boutique, hors frais de livraison. Le reste dû global est le
+        par la boutique, frais des livreurs internes inclus. Le reste dû global est le
         solde actuel, toutes dates confondues.
       </p>
       <div className="rounded-xl border border-indigo-100 bg-indigo-50 p-4">

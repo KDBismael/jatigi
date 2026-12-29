@@ -20,7 +20,7 @@ export function DeliveryDayTotals({
         </p>
       </div>
       <p className="mt-1 text-xs text-gray-600">
-        À remettre attendu, hors frais de livraison
+        À remettre, frais internes inclus
       </p>
       <dl className="mt-3 grid grid-cols-4 gap-2 text-center">
         {DELIVERY_DAY_STATUSES.map(({ key, label }) => (

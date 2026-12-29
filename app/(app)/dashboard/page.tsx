@@ -132,6 +132,7 @@ export default function DashboardPage() {
       />
 
       <DashboardKpis stats={stats} />
+      <p className="text-sm text-gray-600">Dont revenus de livraison · <strong>{(stats.delivery_income ?? 0).toLocaleString('fr-FR')} FCFA</strong></p>
       <OrderStatusSummary stats={stats} />
 
       {/* Revenue chart */}

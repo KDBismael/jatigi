@@ -143,7 +143,7 @@ export function DailyDeliveryBalance({
         </div>
         <p className="text-xs text-gray-500">
           À remettre attendu : produits livrés après remises et acomptes
-          conservés par la boutique, hors frais de livraison. Les versements
+          conservés par la boutique, frais des livreurs internes inclus. Les versements
           sont affichés à leur date de paiement, même pour une ancienne tournée.
           Le reste dû global est le solde actuel, toutes dates confondues.
         </p>

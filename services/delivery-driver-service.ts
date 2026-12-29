@@ -45,7 +45,7 @@ export async function getDeliveryDrivers(organizationId: string, mode: 'summary'
     readAllPages((from, to) => supabase.from('delivery_drivers').select('*')
       .eq('organization_id', organizationId).order('name').order('id').range(from, to)),
     mode === 'options' ? [] : readAllPages((from, to) => supabase.from('orders')
-      .select('delivery_driver_id, status, confirmation_amount, delivery_fee, order_lines(line_total, unit_price, quantity)')
+      .select('delivery_driver_id, status, internal_delivery, confirmation_amount, delivery_fee, order_lines(line_total, unit_price, quantity)')
       .eq('organization_id', organizationId).not('delivery_driver_id', 'is', null).order('id').range(from, to)),
     mode === 'options' ? [] : readAllPages((from, to) => supabase.from('delivery_settlements').select('delivery_driver_id, amount')
       .eq('organization_id', organizationId).order('id').range(from, to)),
@@ -68,7 +68,7 @@ export async function getDeliveryDrivers(organizationId: string, mode: 'summary'
     const metricOrders = assigned.map((order) => {
       const lines = (order.order_lines as unknown as { line_total?: number; unit_price?: number | null; quantity: number }[]) ?? []
       const deposit = Number(order.confirmation_amount ?? 0)
-      return { status: order.status, amount: orderCollectibleAmount(lines, deposit, Number(order.delivery_fee ?? 0)), remittable: orderRemittableAmount(lines, deposit) }
+      return { status: order.status, amount: orderCollectibleAmount(lines, deposit, Number(order.delivery_fee ?? 0)), remittable: orderRemittableAmount(lines, deposit, order.internal_delivery ? Number(order.delivery_fee) : 0) }
     })
     const amountRemitted = remitted.get(driver.id) ?? 0
 
@@ -84,6 +84,7 @@ export async function createDeliveryDriver(input: DeliveryDriverInput, organizat
   const { data, error } = await supabase.from('delivery_drivers').insert({
     organization_id: organizationId,
     name: input.name,
+    is_internal: input.is_internal ?? false,
     phone: input.phone || null,
   }).select().single()
   if (error) throw new Error(error.message)
@@ -111,7 +112,7 @@ export async function addDeliverySettlement(
 
   const [deliveredOrders, settlements] = await Promise.all([
     readAllPages((from, to) => supabase.from('orders')
-      .select('confirmation_amount, order_lines(line_total, unit_price, quantity)')
+      .select('internal_delivery, delivery_fee, confirmation_amount, order_lines(line_total, unit_price, quantity)')
       .eq('organization_id', organizationId)
       .eq('delivery_driver_id', driverId)
       .eq('status', 'delivered').order('id').range(from, to)),
@@ -121,10 +122,9 @@ export async function addDeliverySettlement(
       .eq('delivery_driver_id', driverId).order('id').range(from, to)),
   ])
 
-  // The driver keeps delivery fees, so only parcels (minus deposits) are owed to the shop.
   const remittable = deliveredOrders?.reduce((total, order) => {
     const lines = (order.order_lines as unknown as { line_total?: number; unit_price?: number | null; quantity: number }[]) ?? []
-    return total + orderRemittableAmount(lines, Number(order.confirmation_amount ?? 0))
+    return total + orderRemittableAmount(lines, Number(order.confirmation_amount ?? 0), order.internal_delivery ? Number(order.delivery_fee) : 0)
   }, 0) ?? 0
   const alreadyRemitted = settlements?.reduce((total, settlement) => total + Number(settlement.amount), 0) ?? 0
   const amountDue = Math.max(0, remittable - alreadyRemitted)

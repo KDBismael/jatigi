@@ -3,6 +3,7 @@ export interface DeliveryDriver {
   organization_id: string
   name: string
   phone: string | null
+  is_internal?: boolean
   is_active: boolean
   created_at: string
   updated_at: string

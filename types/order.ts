@@ -52,6 +52,7 @@ export interface Order {
   delivery_driver_id: string | null
   delivery_date?: string | null
   delivery_location: string | null
+  internal_delivery?: boolean
   delivery_fee: number
   delivery_driver?: Pick<DeliveryDriver, 'id' | 'name' | 'phone'> | null
   seller?: { id: string; full_name: string } | null

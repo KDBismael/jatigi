@@ -15,6 +15,8 @@ import { SettlementForm } from "@/components/deliveries/settlement-form";
 import { SettlementHistory } from "@/components/deliveries/settlement-history";
 import { DailyDeliveryBalance } from "@/components/deliveries/daily-delivery-balance";
 import { ParcelExport } from "@/components/orders/parcel-export";
+import { DriverSettings, DriverType } from '@/components/deliveries/driver-settings'
+import type { DeliveryDriver } from '@/types/delivery-driver'
 import { formatCurrency } from "@/lib/utils";
 
 export default function DeliveriesPage() {
@@ -25,8 +27,10 @@ export default function DeliveriesPage() {
   const tab = selectedTab ?? (summary && summary.plan !== "discovery" ? "daily" : "global");
   const [showDriverForm, setShowDriverForm] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
-  const { drivers, isLoading, error, create, settle, setActive, page, setPage, counts, totals: globalTotals } =
+  const { drivers, isLoading, error, create, settle, setActive, refresh, page, setPage, counts, totals: globalTotals } =
     useDeliveryDrivers(tab === 'daily' ? 'balances' : showArchived ? 'archived' : 'active')
+  const [editing, setEditing] = useState<DeliveryDriver | null>(null)
+  const [internal, setInternal] = useState(false)
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [phoneError, setPhoneError] = useState("");
@@ -43,7 +47,7 @@ export default function DeliveriesPage() {
 
   async function handleCreate(event: FormEvent) {
     event.preventDefault();
-    const parsed = deliveryDriverSchema.safeParse({ name, phone });
+    const parsed = deliveryDriverSchema.safeParse({ name, phone, is_internal: internal });
     if (!parsed.success) {
       const phoneIssue = parsed.error.issues.find(issue => issue.path[0] === "phone");
       setPhoneError(phoneIssue?.message ?? "");
@@ -57,6 +61,7 @@ export default function DeliveriesPage() {
     try {
       await create(parsed.data);
       setName("");
+      setInternal(false);
       setPhone("");
       setShowDriverForm(false);
     } catch (caught) {
@@ -134,9 +139,11 @@ export default function DeliveriesPage() {
   const visibleDrivers = drivers.filter((driver) =>
     showArchived ? !driver.is_active : driver.is_active,
   );
-  function archiveAction(driver: { id: string; is_active: boolean }) {
+  function archiveAction(driver: DeliveryDriver) {
     return (
       isAdmin && (
+        <>
+        <Button type="button" variant="ghost" size="sm" onClick={() => setEditing(driver)}>Modifier / Accès</Button>
         <Button
           type="button"
           variant="ghost"
@@ -146,6 +153,7 @@ export default function DeliveriesPage() {
         >
           {driver.is_active ? "Archiver" : "Restaurer"}
         </Button>
+        </>
       )
     );
   }
@@ -168,6 +176,7 @@ export default function DeliveriesPage() {
 
   return (
     <div className="@container space-y-6">
+      {editing && <DriverSettings driver={editing} close={() => setEditing(null)} refresh={refresh} />}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold break-words [overflow-wrap:anywhere] text-gray-900">Livraisons</h1>
@@ -298,6 +307,7 @@ export default function DeliveriesPage() {
                       setPhoneError("");
                     }}
                   />
+                  <DriverType internal={internal} change={setInternal} />
                   <Button type="submit" disabled={submitting}>
                     {submitting ? "Ajout..." : "Ajouter"}
                   </Button>
@@ -360,6 +370,7 @@ export default function DeliveriesPage() {
                           <div className="min-w-0">
                             <p className="font-semibold text-gray-900 truncate">
                               {driver.name}
+                              <span className="ml-2 inline-block rounded bg-slate-100 px-2 py-0.5 text-xs font-normal text-slate-600">{driver.is_internal ? 'Interne' : 'Externe'}</span>
                             </p>
                             {driver.phone && (
                               <p className="text-xs text-gray-400">
@@ -499,6 +510,7 @@ export default function DeliveriesPage() {
                             <td className="py-4 pr-4">
                               <p className="font-medium text-gray-900">
                                 {driver.name}
+                              <span className="ml-2 inline-block rounded bg-slate-100 px-2 py-0.5 text-xs font-normal text-slate-600">{driver.is_internal ? 'Interne' : 'Externe'}</span>
                               </p>
                               {driver.phone && (
                                 <p className="text-xs text-gray-400">

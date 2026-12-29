@@ -3,6 +3,7 @@ import type { CeoMetrics, SellerPerformance, LivePerformance, SlotPerformance, M
 
 export interface DashboardStats {
   total_revenue: number
+  delivery_income?: number
   net_profit: number
   total_orders: number
   delivered_orders: number
